@@ -9,6 +9,7 @@ import { Header } from './components/Header';
 import { DashboardView } from './components/DashboardView';
 import { InputView } from './components/InputView';
 import { ImportExportView } from './components/ImportExportView';
+import { SeoGuideSection } from './components/SeoGuideSection';
 
 export function App() {
   const [sessions, setSessions] = useState<TrainingSession[]>(() => loadSessions());
@@ -200,6 +201,8 @@ export function App() {
           />
         )}
       </main>
+
+      <SeoGuideSection />
 
       {undoToast && (
         <div className="fixed right-4 bottom-20 z-50 flex items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-lg sm:right-6 md:bottom-5">

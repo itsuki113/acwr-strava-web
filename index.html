@@ -2,15 +2,122 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./app-icon.svg" />
-    <link rel="apple-touch-icon" href="./app-icon.svg" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACWR・sRPE 計算ツール｜トレーニング負荷管理・経過グラフ出力（無料Webアプリ）</title>
+    <meta
+      name="description"
+      content="トレーニングの日時・強度（RPE）・時間（分）・距離（km）からsRPEとACWR（急性:慢性負荷比）を無料計算できるWebアプリ。7日/28日ローリング平均・EWMA対応、経過グラフのPNG画像出力、CSV一括アップロード、過去日入力・削除に対応。陸上・ランニング・各種スポーツの障害予防とコンディション管理に。"
+    />
+    <meta
+      name="keywords"
+      content="ACWR,sRPE,ACWR 計算,sRPE 計算,急性慢性負荷比,セッションRPE,トレーニング負荷管理,障害予防,怪我予防,ランニング,陸上,EWMA,ローリング平均,無料ツール"
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="google-site-verification" content="GEfUHYaJmuBKR5vyYHjZJ92hvGlJeq_CSMnACWGR9Gw" />
     <meta name="theme-color" content="#0f172a" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="ACWR Tracker" />
-    <title>ACWR &amp; sRPE トレーニング負荷管理</title>
+    <link rel="canonical" href="https://acwr-strava-web.vercel.app/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:site_name" content="ACWR & sRPE Tracker" />
+    <meta property="og:url" content="https://acwr-strava-web.vercel.app/" />
+    <meta
+      property="og:title"
+      content="ACWR・sRPE 計算ツール｜トレーニング負荷管理・経過グラフ出力"
+    />
+    <meta
+      property="og:description"
+      content="RPE・時間・距離からsRPEとACWR（急性:慢性負荷比）を自動計算。安全ゾーン付き経過グラフのPNG出力、過去日入力、CSV一括アップロード対応の無料Webアプリ。"
+    />
+    <meta property="og:image" content="https://acwr-strava-web.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="ACWR & sRPE Tracker トレーニング負荷・経過グラフ画面" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="ACWR・sRPE 計算ツール｜トレーニング負荷管理・経過グラフ出力"
+    />
+    <meta
+      name="twitter:description"
+      content="RPE・時間・距離からsRPEとACWR（急性:慢性負荷比）を自動計算・グラフ化。陸上・ランニング・チームスポーツの障害予防に使える無料Webアプリ。"
+    />
+    <meta name="twitter:image" content="https://acwr-strava-web.vercel.app/og-image.png" />
+
+    <!-- Structured Data: WebApplication & FAQPage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "ACWR & sRPE Tracker（ACWR・sRPE 計算ツール）",
+            "url": "https://acwr-strava-web.vercel.app/",
+            "description": "トレーニングの日時・強度（RPE）・時間（分）・距離（km）からsRPE（セッションRPE）とACWR（急性:慢性負荷比）を計算し、経過グラフの確認・PNG画像出力・CSV入出力ができる無料Webアプリ。",
+            "applicationCategory": "HealthApplication",
+            "operatingSystem": "Any",
+            "inLanguage": "ja",
+            "browserRequirements": "Requires JavaScript",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "JPY"
+            },
+            "featureList": [
+              "sRPE（RPE × 時間）の自動計算",
+              "ACWR（7日/28日ローリング平均およびEWMA）の自動計算",
+              "ACWR・sRPE経過グラフの表示およびPNG画像・CSV出力",
+              "過去日への遡り入力と連続入力サポート",
+              "CSV/JSONファイルアップロードによる1か月分データの一括取込",
+              "誤入力の編集・削除（元に戻す機能付き）"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "sRPE（セッションRPE）はどのように計算しますか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "sRPE（Session RPE）は「主観的運動強度（Borg CR-10: 0〜10）× トレーニング時間（分）」で算出される内部トレーニング負荷の指標です（単位: AU）。1日に複数回トレーニングした場合は合計値をその日の日別sRPEとします。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "ACWR（急性:慢性負荷比）の計算方法と安全ゾーンの目安は？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "ACWR（Acute:Chronic Workload Ratio）は直近7日間の急性負荷（疲労）を直近28日間の慢性負荷（フィットネス）で割った比率です。一般的に0.80〜1.30がスイートスポット（最適ゾーン）、1.31〜1.50が注意ゾーン、1.50超が障害リスクが高まる危険ゾーンとされます。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "初回利用時に約1か月分（28日分）のデータが必要なのはなぜですか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "慢性負荷（Chronic Workload）は過去28日間のトレーニング負荷を基に算出するため、28日分のベースラインデータが揃うことで安定した正確なACWRになります。本アプリでは過去日に遡っての入力と、CSV/JSONファイルのアップロードによる一括登録に対応しています。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "入力したトレーニングデータはどこに保存されますか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "入力データはすべてお使いのブラウザ内（localStorage）に自動保存され、外部サーバーへ送信されません。アカウント登録不要で無料利用でき、いつでもCSVやJSON形式でバックアップ出力できます。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,6 +127,16 @@
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased">
     <div id="root"></div>
+    <noscript>
+      <div style="max-width:720px;margin:2rem auto;padding:1.5rem;font-family:sans-serif;line-height:1.7;">
+        <h1>ACWR・sRPE 計算ツール｜トレーニング負荷管理</h1>
+        <p>
+          トレーニングの日時・強度（RPE）・時間（分）・距離（km）を入力し、sRPE（RPE × 時間）と
+          ACWR（急性:慢性負荷比＝7日負荷÷28日負荷）を計算・グラフ出力できる無料Webアプリです。
+          ご利用にはブラウザのJavaScriptを有効にしてください。
+        </p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

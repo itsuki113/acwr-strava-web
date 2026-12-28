@@ -1,17 +1,17 @@
 {
-  "name": "ACWR & sRPE Tracker",
-  "short_name": "ACWR Tracker",
-  "description": "トレーニング負荷（sRPE・TRIMP）とACWRを管理するアプリ",
-  "start_url": "./",
+  "name": "ACWR & sRPE 計算ツール｜トレーニング負荷管理",
+  "short_name": "ACWR & sRPE",
+  "description": "トレーニングの強度(RPE)・時間・距離からsRPEとACWR（急性:慢性負荷比）を無料計算・グラフ出力できるWebアプリ",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#0f172a",
+  "lang": "ja",
   "icons": [
     {
-      "src": "./app-icon.svg",
+      "src": "/app-icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }
