@@ -54,16 +54,6 @@ const RANGES: Array<{ value: ChartRange; label: string }> = [
   { value: 'all', label: '全期間' },
 ];
 
-function getMetricMeta(metric: LoadMetric): { barLabel: string; axisTitle: string; exportLabel: string } {
-  if (metric === 'srpe') {
-    return { barLabel: '日別 sRPE (AU)', axisTitle: '日別 sRPE (AU)', exportLabel: 'sRPE (AU)' };
-  }
-  if (metric === 'trimp') {
-    return { barLabel: '日別 TRIMP (心拍負荷)', axisTitle: '日別 TRIMP', exportLabel: 'TRIMP (心拍負荷)' };
-  }
-  return { barLabel: '日別 距離 (km)', axisTitle: '日別 距離 (km)', exportLabel: '走行距離 (km)' };
-}
-
 export function AcwrChart({
   series,
   selectedDate,
@@ -104,10 +94,9 @@ export function AcwrChart({
 
     if (visibleSeries.length === 0) return;
 
-    const metricMeta = getMetricMeta(metric);
     const labels = visibleSeries.map((d) => formatShortDate(d.date));
     const loadData = visibleSeries.map((d) =>
-      metric === 'srpe' ? d.totalSrpe : metric === 'trimp' ? d.totalTrimp : d.totalDistanceKm,
+      metric === 'srpe' ? d.totalSrpe : d.totalDistanceKm,
     );
     const acwrData = visibleSeries.map((d) => getAcwrValue(d, method, metric));
     const pointColors = acwrData.map((v) => getAcwrZoneMeta(v).pointColor);
@@ -129,7 +118,6 @@ export function AcwrChart({
         const { left, right, top, bottom } = chartArea;
 
         ctx.save();
-
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, chart.width, chart.height);
 
@@ -181,9 +169,6 @@ export function AcwrChart({
       },
     };
 
-    const barAccent = metric === 'trimp' ? 'rgba(225, 29, 72, 0.62)' : 'rgba(37, 99, 235, 0.65)';
-    const barBorderAccent = metric === 'trimp' ? '#be123c' : '#1d4ed8';
-
     const config: ChartConfiguration = {
       type: 'bar',
       data: {
@@ -207,15 +192,17 @@ export function AcwrChart({
           },
           {
             type: 'bar',
-            label: metricMeta.barLabel,
+            label: metric === 'srpe' ? '日別 sRPE (AU)' : '日別 距離 (km)',
             data: loadData,
             yAxisID: 'yLoad',
             backgroundColor: visibleSeries.map((d) =>
-              d.date === selectedDate ? barAccent : 'rgba(148, 163, 184, 0.45)',
+              d.date === selectedDate
+                ? 'rgba(37, 99, 235, 0.65)'
+                : 'rgba(148, 163, 184, 0.45)',
             ),
-            hoverBackgroundColor: barAccent,
+            hoverBackgroundColor: 'rgba(37, 99, 235, 0.75)',
             borderColor: visibleSeries.map((d) =>
-              d.date === selectedDate ? barBorderAccent : 'rgba(100, 116, 139, 0.55)',
+              d.date === selectedDate ? '#1d4ed8' : 'rgba(100, 116, 139, 0.55)',
             ),
             borderWidth: 1,
             borderRadius: 4,
@@ -272,12 +259,8 @@ export function AcwrChart({
                 const meta = getAcwrZoneMeta(acwr);
                 const lines = [
                   `判定: ${meta.label}`,
-                  `sRPE: ${d.totalSrpe} AU / TRIMP: ${d.totalTrimp}`,
                   `距離: ${d.totalDistanceKm} km / 時間: ${d.totalDurationMin} 分`,
                 ];
-                if (d.avgHr !== null) {
-                  lines.push(`平均心拍: ${d.avgHr} bpm`);
-                }
                 if (d.avgRpe !== null) {
                   lines.push(`平均RPE: ${d.avgRpe}`);
                 }
@@ -303,7 +286,7 @@ export function AcwrChart({
             beginAtZero: true,
             title: {
               display: true,
-              text: metricMeta.axisTitle,
+              text: metric === 'srpe' ? '日別 sRPE (AU)' : '日別 距離 (km)',
               color: '#475569',
               font: { size: 11, weight: 'bold' },
             },
@@ -373,11 +356,11 @@ export function AcwrChart({
     const firstDate = visibleSeries[0].date;
     const lastDate = visibleSeries[visibleSeries.length - 1].date;
     const methodLabel = method === 'ra' ? 'ローリング平均 (7日/28日)' : 'EWMA (指数加重移動平均)';
-    const metricLabel = getMetricMeta(metric).exportLabel;
+    const metricLabel = metric === 'srpe' ? 'sRPE (AU)' : '走行距離 (km)';
 
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 28px "Inter", "Noto Sans JP", sans-serif';
-    ctx.fillText('ACWR & sRPE / TRIMP 経過グラフ', padding, padding + 30);
+    ctx.fillText('ACWR & sRPE 経過グラフ', padding, padding + 30);
 
     ctx.fillStyle = '#475569';
     ctx.font = '16px "Inter", "Noto Sans JP", sans-serif';
@@ -411,12 +394,12 @@ export function AcwrChart({
     const url = out.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `acwr_${metric}_graph_${lastDate}.png`;
+    a.download = `acwr_srpe_graph_${lastDate}.png`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
 
-    setExportMessage(`グラフ画像 (acwr_${metric}_graph_${lastDate}.png) を保存しました`);
+    setExportMessage(`グラフ画像 (acwr_srpe_graph_${lastDate}.png) を保存しました`);
     setTimeout(() => setExportMessage(null), 3500);
   };
 
@@ -425,7 +408,7 @@ export function AcwrChart({
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">
-            ACWR・sRPE / TRIMP 経過グラフ
+            ACWR・sRPE 経過グラフ
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             グラフ上の日付をクリックすると、その日の詳細を確認できます
@@ -454,7 +437,6 @@ export function AcwrChart({
         </div>
       </div>
 
-      {/* Controls */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
@@ -513,17 +495,6 @@ export function AcwrChart({
             </button>
             <button
               type="button"
-              onClick={() => onMetricChange('trimp')}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                metric === 'trimp'
-                  ? 'bg-white text-rose-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              TRIMP基準(心拍)
-            </button>
-            <button
-              type="button"
               onClick={() => onMetricChange('distance')}
               className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                 metric === 'distance'
@@ -563,7 +534,7 @@ export function AcwrChart({
         </div>
       )}
 
-      <div className="relative mt-4 h-[270px] w-full sm:h-[380px]">
+      <div className="relative mt-4 h-[320px] w-full sm:h-[380px]">
         <canvas ref={canvasRef} />
       </div>
     </section>

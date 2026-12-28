@@ -1,16 +1,6 @@
-import type { DailyMetrics, HeartRateProfile, ParsedImportRow, TrainingSession } from '../types';
-import {
-  DEFAULT_HR_PROFILE,
-  estimateRpeFromHeartRate,
-  parseFlexibleCorosJson,
-  convertCorosActivityToSession,
-} from './heartRate';
+import type { DailyMetrics, ParsedImportRow, TrainingSession } from '../types';
 import { addDays, calcSessionSrpe, getTodayDateString } from './metrics';
 
-/**
- * Decode an uploaded file ArrayBuffer with UTF-8 first, falling back to Shift_JIS
- * if UTF-8 produces replacement characters (common for Japanese Excel CSV exports).
- */
 export function decodeFileBuffer(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
@@ -24,9 +14,6 @@ export function decodeFileBuffer(buffer: ArrayBuffer): string {
   }
 }
 
-/**
- * RFC-4180 compliant CSV line parser supporting quoted fields and escaped quotes.
- */
 export function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -90,7 +77,6 @@ function parseDateAndTime(
   timeRaw?: string,
 ): { date: string; time: string } | null {
   const cleaned = dateRaw.trim().replace(/[./年]/g, '-').replace(/月/g, '-').replace(/日/g, '');
-
   const dtMatch = cleaned.match(
     /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::\d{1,2})?)?$/,
   );
@@ -131,7 +117,9 @@ function parseDateAndTime(
   return { date, time };
 }
 
-function makeDuplicateKey(s: Pick<TrainingSession, 'date' | 'time' | 'rpe' | 'durationMin' | 'distanceKm'>): string {
+function makeDuplicateKey(
+  s: Pick<TrainingSession, 'date' | 'time' | 'rpe' | 'durationMin' | 'distanceKm'>,
+): string {
   return `${s.date}|${s.time}|${s.rpe}|${s.durationMin}|${s.distanceKm}`;
 }
 
@@ -139,71 +127,34 @@ export function parseImportText(
   text: string,
   fileName: string,
   existingSessions: TrainingSession[],
-  hrProfile: HeartRateProfile = DEFAULT_HR_PROFILE,
 ): ParsedImportRow[] {
   const existingKeys = new Set(existingSessions.map(makeDuplicateKey));
-  const existingExternalIds = new Set(
-    existingSessions.map((s) => s.externalId).filter((id): id is string => Boolean(id)),
-  );
   const trimmed = text.trim();
   if (!trimmed) return [];
 
-  // JSON format (supports app backup JSON AND COROS MCP activity JSON!)
   if (fileName.toLowerCase().endsWith('.json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
       const parsed = JSON.parse(trimmed);
-      // Detect COROS sync file format
-      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.activities)) {
-        const corosFile = parseFlexibleCorosJson(trimmed);
-        return corosFile.activities.map((act, idx) => {
-          const session = convertCorosActivityToSession(act, hrProfile);
-          const isDup =
-            (session.externalId ? existingExternalIds.has(session.externalId) : false) ||
-            existingKeys.has(makeDuplicateKey(session));
-          return {
-            rowNumber: idx + 1,
-            raw: JSON.stringify(act),
-            session,
-            isDuplicate: isDup,
-          };
-        });
-      }
-
       const list = Array.isArray(parsed)
         ? parsed
         : Array.isArray(parsed?.sessions)
           ? parsed.sessions
           : null;
       if (!list) {
-        return [{ rowNumber: 1, raw: trimmed.slice(0, 80), session: null, error: 'JSON配列、sessions 配列、または activities 配列が見つかりません。' }];
+        return [{ rowNumber: 1, raw: trimmed.slice(0, 80), session: null, error: 'JSON配列または sessions 配列が見つかりません。' }];
       }
-
       return list.map((item: Record<string, unknown>, idx: number) => {
         const dt = parseDateAndTime(String(item.date ?? item.datetime ?? ''), item.time ? String(item.time) : undefined);
+        const rpe = Number(item.rpe);
         const durationMin = Number(item.durationMin ?? item.duration ?? item.minutes);
         const distanceKm = Number(item.distanceKm ?? item.distance ?? 0);
-        const avgHrRaw = Number(item.avgHr ?? item.avgHeartRate ?? NaN);
-        const avgHr = Number.isFinite(avgHrRaw) && avgHrRaw > 25 ? Math.round(avgHrRaw) : undefined;
-        const maxHrRaw = Number(item.maxHr ?? item.maxHeartRate ?? NaN);
-        const maxHr = Number.isFinite(maxHrRaw) && maxHrRaw > 30 ? Math.round(maxHrRaw) : undefined;
         const memo = item.memo ? String(item.memo) : undefined;
-
-        let rpe = item.rpe !== undefined && item.rpe !== null && item.rpe !== '' ? Number(item.rpe) : NaN;
-        let rpeSource: 'manual' | 'hr_estimated' = 'manual';
-
-        if (!Number.isFinite(rpe) && avgHr !== undefined) {
-          const est = estimateRpeFromHeartRate({ avgHr }, hrProfile);
-          if (est) {
-            rpe = est.rpe;
-            rpeSource = 'hr_estimated';
-          }
-        }
 
         if (!dt) {
           return { rowNumber: idx + 1, raw: JSON.stringify(item), session: null, error: '日時の形式が不正です' };
         }
         if (!Number.isFinite(rpe) || rpe < 0 || rpe > 10) {
-          return { rowNumber: idx + 1, raw: JSON.stringify(item), session: null, error: 'RPE（0〜10）または平均心拍数を指定してください' };
+          return { rowNumber: idx + 1, raw: JSON.stringify(item), session: null, error: 'RPEは0〜10の数値で指定してください' };
         }
         if (!Number.isFinite(durationMin) || durationMin < 0) {
           return { rowNumber: idx + 1, raw: JSON.stringify(item), session: null, error: '時間(分)は0以上の数値で指定してください' };
@@ -212,27 +163,19 @@ export function parseImportText(
           return { rowNumber: idx + 1, raw: JSON.stringify(item), session: null, error: '距離(km)は0以上の数値で指定してください' };
         }
 
-        const session: Omit<TrainingSession, 'id' | 'createdAt'> = {
+        const session = {
           date: dt.date,
           time: dt.time,
           rpe,
           durationMin,
           distanceKm,
-          avgHr,
-          maxHr,
-          rpeSource,
-          source: item.source === 'coros_mcp' ? 'coros_mcp' : 'csv',
-          externalId: typeof item.externalId === 'string' ? item.externalId : undefined,
           memo,
         };
-        const isDup =
-          (session.externalId ? existingExternalIds.has(session.externalId) : false) ||
-          existingKeys.has(makeDuplicateKey(session));
         return {
           rowNumber: idx + 1,
           raw: JSON.stringify(item),
           session,
-          isDuplicate: isDup,
+          isDuplicate: existingKeys.has(makeDuplicateKey(session)),
         };
       });
     } catch {
@@ -240,12 +183,11 @@ export function parseImportText(
     }
   }
 
-  // CSV format
   const rows = parseCsvRows(trimmed);
   if (rows.length === 0) return [];
 
   const firstRowNorm = rows[0].map(normalizeHeader);
-  const headerKeywords = ['日時', '日付', 'date', 'datetime', 'rpe', '強度', '心拍', 'hr', '時間', 'duration', '距離', 'distance'];
+  const headerKeywords = ['日時', '日付', 'date', 'datetime', 'rpe', '強度', '時間', 'duration', '距離', 'distance'];
   const hasHeader = firstRowNorm.some((cell) => headerKeywords.some((k) => cell.includes(k)));
 
   let dateIdx = 0;
@@ -253,7 +195,6 @@ export function parseImportText(
   let rpeIdx = 1;
   let durationIdx = 2;
   let distanceIdx = 3;
-  let avgHrIdx = -1;
   let memoIdx = 4;
 
   if (hasHeader) {
@@ -263,30 +204,23 @@ export function parseImportText(
     timeIdx = firstRowNorm.findIndex(
       (h) => (h.includes('時刻') || h === 'time') && !h.includes('時間') && !h.includes('日時'),
     );
-    rpeIdx = firstRowNorm.findIndex(
-      (h) => h.includes('rpe') || h.includes('強度'),
-    );
+    rpeIdx = firstRowNorm.findIndex((h) => h.includes('rpe') || h.includes('強度'));
     durationIdx = firstRowNorm.findIndex(
       (h) => h.includes('時間') || h.includes('duration') || h.includes('min') || h === '分',
     );
     distanceIdx = firstRowNorm.findIndex(
       (h) => h.includes('距離') || h.includes('distance') || h === 'km',
     );
-    avgHrIdx = firstRowNorm.findIndex(
-      (h) => h.includes('心拍') || h === 'hr' || h.includes('avghr') || h.includes('heartrate'),
-    );
     memoIdx = firstRowNorm.findIndex(
       (h) => h.includes('メモ') || h.includes('内容') || h.includes('種目') || h.includes('備考') || h.includes('memo') || h.includes('note'),
     );
-  } else {
-    if (rows[0].length >= 5 && /^\d{1,2}:\d{2}$/.test(rows[0][1])) {
-      dateIdx = 0;
-      timeIdx = 1;
-      rpeIdx = 2;
-      durationIdx = 3;
-      distanceIdx = 4;
-      memoIdx = 5;
-    }
+  } else if (rows[0].length >= 5 && /^\d{1,2}:\d{2}$/.test(rows[0][1])) {
+    dateIdx = 0;
+    timeIdx = 1;
+    rpeIdx = 2;
+    durationIdx = 3;
+    distanceIdx = 4;
+    memoIdx = 5;
   }
 
   const dataRows = hasHeader ? rows.slice(1) : rows;
@@ -296,22 +230,21 @@ export function parseImportText(
     const rowNumber = hasHeader ? idx + 2 : idx + 1;
     const raw = cols.join(',');
 
-    if (dateIdx < 0 || durationIdx < 0 || (rpeIdx < 0 && avgHrIdx < 0)) {
+    if (dateIdx < 0 || rpeIdx < 0 || durationIdx < 0) {
       results.push({
         rowNumber,
         raw,
         session: null,
-        error: '必須列（日時・時間・およびRPEまたは心拍数）が見つかりません。',
+        error: '必須列（日時・RPE・時間）が見つかりません。テンプレート形式を確認してください。',
       });
       return;
     }
 
     const dateVal = cols[dateIdx] ?? '';
     const timeVal = timeIdx >= 0 ? cols[timeIdx] : undefined;
-    const rpeVal = rpeIdx >= 0 ? (cols[rpeIdx] ?? '') : '';
+    const rpeVal = cols[rpeIdx] ?? '';
     const durVal = cols[durationIdx] ?? '';
     const distVal = distanceIdx >= 0 ? (cols[distanceIdx] ?? '0') : '0';
-    const avgHrVal = avgHrIdx >= 0 ? (cols[avgHrIdx] ?? '') : '';
     const memoVal = memoIdx >= 0 ? (cols[memoIdx] ?? '').trim() : '';
 
     const dt = parseDateAndTime(dateVal, timeVal);
@@ -325,26 +258,13 @@ export function parseImportText(
       return;
     }
 
-    const avgHrNum = avgHrVal !== '' ? Number(avgHrVal) : NaN;
-    const avgHr = Number.isFinite(avgHrNum) && avgHrNum > 25 ? Math.round(avgHrNum) : undefined;
-
-    let rpe = rpeVal !== '' ? Number(rpeVal) : NaN;
-    let rpeSource: 'manual' | 'hr_estimated' = 'manual';
-
-    if (rpeVal === '' && avgHr !== undefined) {
-      const est = estimateRpeFromHeartRate({ avgHr }, hrProfile);
-      if (est) {
-        rpe = est.rpe;
-        rpeSource = 'hr_estimated';
-      }
-    }
-
-    if (!Number.isFinite(rpe) || rpe < 0 || rpe > 10) {
+    const rpe = Number(rpeVal);
+    if (rpeVal === '' || !Number.isFinite(rpe) || rpe < 0 || rpe > 10) {
       results.push({
         rowNumber,
         raw,
         session: null,
-        error: `RPEが不正です（"${rpeVal}"）。0〜10の数値、または心拍数を入力してください。`,
+        error: `RPEが不正です（"${rpeVal}"）。0〜10の数値で入力してください。`,
       });
       return;
     }
@@ -371,15 +291,12 @@ export function parseImportText(
       return;
     }
 
-    const session: Omit<TrainingSession, 'id' | 'createdAt'> = {
+    const session = {
       date: dt.date,
       time: dt.time,
       rpe,
       durationMin,
       distanceKm,
-      avgHr,
-      rpeSource,
-      source: 'csv',
       memo: memoVal || undefined,
     };
 
@@ -417,13 +334,13 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
 
 export function downloadTemplateCsv() {
   const today = getTodayDateString();
-  const header = ['日時', '強度(RPE)', '時間(分)', '距離(km)', '平均心拍数(bpm)', 'メモ'];
+  const header = ['日時', '強度(RPE)', '時間(分)', '距離(km)', 'メモ'];
   const sampleRows = [
-    [`${addDays(today, -30)} 07:00`, 4, 45, 8.5, 140, 'イージージョグ'],
-    [`${addDays(today, -29)} 17:30`, '', 60, 12.0, 165, 'RPE空欄でも心拍数から自動推定されます'],
-    [`${addDays(today, -28)} 07:15`, 3, 40, 7.0, 132, 'リカバリージョグ'],
-    [`${addDays(today, -27)} 18:00`, 8, 55, 11.5, 170, 'インターバル 1000m×5'],
-    [`${addDays(today, -26)} 08:00`, 5, 80, 16.0, 152, 'ロングジョグ'],
+    [`${addDays(today, -30)} 07:00`, 4, 45, 8.5, 'イージージョグ'],
+    [`${addDays(today, -29)} 17:30`, 7, 60, 12.0, 'ペース走 10km'],
+    [`${addDays(today, -28)} 07:15`, 3, 40, 7.0, 'リカバリージョグ'],
+    [`${addDays(today, -27)} 18:00`, 8, 55, 11.5, 'インターバル 1000m×5'],
+    [`${addDays(today, -26)} 08:00`, 5, 80, 16.0, 'ロングジョグ'],
   ];
   const lines = [header, ...sampleRows].map((r) => r.map(escapeCsvField).join(','));
   triggerDownload('\uFEFF' + lines.join('\r\n'), 'acwr_template.csv', 'text/csv;charset=utf-8;');
@@ -433,17 +350,15 @@ export function downloadSessionsCsv(sessions: TrainingSession[]) {
   const sorted = [...sessions].sort((a, b) =>
     a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
   );
-  const header = ['日時', '強度(RPE)', 'RPE種別', '時間(分)', '距離(km)', '平均心拍数(bpm)', 'sRPE(AU)', 'メモ'];
+  const header = ['日時', '強度(RPE)', '時間(分)', '距離(km)', 'sRPE(AU)', 'メモ'];
   const lines = [
     header.join(','),
     ...sorted.map((s) =>
       [
         `${s.date} ${s.time}`,
         s.rpe,
-        s.rpeSource === 'hr_estimated' ? '心拍推定' : '手入力',
         s.durationMin,
         s.distanceKm,
-        s.avgHr ?? '',
         calcSessionSrpe(s.rpe, s.durationMin),
         s.memo ?? '',
       ]
@@ -460,17 +375,13 @@ export function downloadDailyMetricsCsv(series: DailyMetrics[]) {
     '日付',
     'セッション数',
     '日別sRPE(AU)',
-    '日別TRIMP',
     '時間合計(分)',
     '距離合計(km)',
     '平均RPE',
-    '平均心拍(bpm)',
     '急性負荷_RA7日(AU)',
     '慢性負荷_RA28日(AU)',
     'ACWR_RA(sRPE)',
     'ACWR_EWMA(sRPE)',
-    'ACWR_RA(TRIMP)',
-    'ACWR_EWMA(TRIMP)',
     'ACWR_RA(距離)',
     '蓄積日数',
   ];
@@ -481,17 +392,13 @@ export function downloadDailyMetricsCsv(series: DailyMetrics[]) {
         d.date,
         d.sessions.length,
         d.totalSrpe,
-        d.totalTrimp,
         d.totalDurationMin,
         d.totalDistanceKm,
         d.avgRpe ?? '',
-        d.avgHr ?? '',
         d.acuteSrpeRa,
         d.chronicSrpeRa,
         d.acwrSrpeRa ?? '',
         d.acwrSrpeEwma ?? '',
-        d.acwrTrimpRa ?? '',
-        d.acwrTrimpEwma ?? '',
         d.acwrDistRa ?? '',
         d.historyDays,
       ]
@@ -506,7 +413,7 @@ export function downloadDailyMetricsCsv(series: DailyMetrics[]) {
 export function downloadBackupJson(sessions: TrainingSession[]) {
   const payload = {
     app: 'ACWR & sRPE Tracker',
-    version: 2,
+    version: 1,
     exportedAt: new Date().toISOString(),
     sessions,
   };

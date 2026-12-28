@@ -2,11 +2,9 @@ import type {
   AcwrMethod,
   AcwrZone,
   DailyMetrics,
-  HeartRateProfile,
   LoadMetric,
   TrainingSession,
 } from '../types';
-import { calcSessionTrimp, DEFAULT_HR_PROFILE } from './heartRate';
 
 export interface RpeLevelInfo {
   value: number;
@@ -157,7 +155,7 @@ export function getAcwrZoneMeta(acwr: number | null): AcwrZoneMeta {
         zone: 'nodata',
         label: 'データ不足',
         shortLabel: '算出不可',
-        description: '慢性負荷が0のため算出できません。トレーニング記録（TRIMP表示の場合は心拍数データ）を入力してください。',
+        description: '慢性負荷が0のため算出できません。トレーニング記録を入力してください。',
         badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
         textClass: 'text-slate-500',
         pointColor: '#64748b',
@@ -174,9 +172,6 @@ export function getAcwrValue(
   if (metric === 'srpe') {
     return method === 'ra' ? day.acwrSrpeRa : day.acwrSrpeEwma;
   }
-  if (metric === 'trimp') {
-    return method === 'ra' ? day.acwrTrimpRa : day.acwrTrimpEwma;
-  }
   return method === 'ra' ? day.acwrDistRa : day.acwrDistEwma;
 }
 
@@ -191,26 +186,15 @@ export function getAcuteChronic(
       ? { acute: day.acuteSrpeRa, chronic: day.chronicSrpeRa }
       : { acute: day.acuteSrpeEwma, chronic: day.chronicSrpeEwma };
   }
-  if (metric === 'trimp') {
-    return method === 'ra'
-      ? { acute: day.acuteTrimpRa, chronic: day.chronicTrimpRa }
-      : { acute: day.acuteTrimpEwma, chronic: day.chronicTrimpEwma };
-  }
   return method === 'ra'
     ? { acute: day.acuteDistRa, chronic: day.chronicDistRa }
     : { acute: day.acuteDistEwma, chronic: day.chronicDistEwma };
 }
 
-/**
- * Computes contiguous daily metrics (sRPE, TRIMP, Distance, Duration, 7d/28d RA ACWR, and 7d/28d EWMA ACWR)
- * from the earliest session date through max(latestSessionDate, today, endDate).
- * Missing calendar days are treated as rest days (0 load).
- */
 export function computeDailySeries(
   sessions: TrainingSession[],
   endDate?: string,
   todayStr: string = getTodayDateString(),
-  hrProfile: HeartRateProfile = DEFAULT_HR_PROFILE,
 ): DailyMetrics[] {
   if (sessions.length === 0) return [];
 
@@ -240,7 +224,6 @@ export function computeDailySeries(
 
   const totalDays = diffDays(minDate, finalEndDate) + 1;
   const dailySrpe: number[] = new Array(totalDays);
-  const dailyTrimp: number[] = new Array(totalDays);
   const dailyDist: number[] = new Array(totalDays);
   const dailyDur: number[] = new Array(totalDays);
 
@@ -249,8 +232,6 @@ export function computeDailySeries(
 
   let ewmaSrpeA = 0;
   let ewmaSrpeC = 0;
-  let ewmaTrimpA = 0;
-  let ewmaTrimpC = 0;
   let ewmaDistA = 0;
   let ewmaDistC = 0;
 
@@ -261,28 +242,18 @@ export function computeDailySeries(
     const daySessions = byDate.get(date) ?? [];
 
     let totalSrpe = 0;
-    let totalTrimp = 0;
     let totalDurationMin = 0;
     let totalDistanceKm = 0;
     let rpeSum = 0;
-    let hrWeightedSum = 0;
-    let hrDurationSum = 0;
 
     for (const s of daySessions) {
       totalSrpe += calcSessionSrpe(s.rpe, s.durationMin);
-      totalTrimp += calcSessionTrimp(s, hrProfile);
       totalDurationMin += s.durationMin;
       totalDistanceKm += s.distanceKm;
       rpeSum += s.rpe;
-      if (s.avgHr && s.avgHr > 0) {
-        const weight = s.durationMin > 0 ? s.durationMin : 1;
-        hrWeightedSum += s.avgHr * weight;
-        hrDurationSum += weight;
-      }
     }
 
     totalSrpe = round1(totalSrpe);
-    totalTrimp = round1(totalTrimp);
     totalDurationMin = round1(totalDurationMin);
     totalDistanceKm = round2(totalDistanceKm);
 
@@ -293,10 +264,7 @@ export function computeDailySeries(
           ? round1(totalSrpe / totalDurationMin)
           : round1(rpeSum / daySessions.length);
 
-    const avgHr = hrDurationSum > 0 ? Math.round(hrWeightedSum / hrDurationSum) : null;
-
     dailySrpe[i] = totalSrpe;
-    dailyTrimp[i] = totalTrimp;
     dailyDist[i] = totalDistanceKm;
     dailyDur[i] = totalDurationMin;
 
@@ -307,22 +275,18 @@ export function computeDailySeries(
     const start28 = Math.max(0, i - 27);
 
     let sum7Srpe = 0;
-    let sum7Trimp = 0;
     let sum7Dist = 0;
     let sum7Dur = 0;
     for (let j = start7; j <= i; j++) {
       sum7Srpe += dailySrpe[j];
-      sum7Trimp += dailyTrimp[j];
       sum7Dist += dailyDist[j];
       sum7Dur += dailyDur[j];
     }
 
     let sum28Srpe = 0;
-    let sum28Trimp = 0;
     let sum28Dist = 0;
     for (let j = start28; j <= i; j++) {
       sum28Srpe += dailySrpe[j];
-      sum28Trimp += dailyTrimp[j];
       sum28Dist += dailyDist[j];
     }
 
@@ -333,10 +297,6 @@ export function computeDailySeries(
     const chronicSrpeRa = round1(sum28Srpe / chronicWindow);
     const acwrSrpeRa = chronicSrpeRa > 0 ? round2(acuteSrpeRa / chronicSrpeRa) : null;
 
-    const acuteTrimpRa = round1(sum7Trimp / acuteWindow);
-    const chronicTrimpRa = round1(sum28Trimp / chronicWindow);
-    const acwrTrimpRa = chronicTrimpRa > 0 ? round2(acuteTrimpRa / chronicTrimpRa) : null;
-
     const acuteDistRa = round2(sum7Dist / acuteWindow);
     const chronicDistRa = round2(sum28Dist / chronicWindow);
     const acwrDistRa = chronicDistRa > 0 ? round2(acuteDistRa / chronicDistRa) : null;
@@ -344,44 +304,31 @@ export function computeDailySeries(
     if (i === 0) {
       ewmaSrpeA = totalSrpe;
       ewmaSrpeC = totalSrpe;
-      ewmaTrimpA = totalTrimp;
-      ewmaTrimpC = totalTrimp;
       ewmaDistA = totalDistanceKm;
       ewmaDistC = totalDistanceKm;
     } else {
       ewmaSrpeA = totalSrpe * lambdaA + (1 - lambdaA) * ewmaSrpeA;
       ewmaSrpeC = totalSrpe * lambdaC + (1 - lambdaC) * ewmaSrpeC;
-      ewmaTrimpA = totalTrimp * lambdaA + (1 - lambdaA) * ewmaTrimpA;
-      ewmaTrimpC = totalTrimp * lambdaC + (1 - lambdaC) * ewmaTrimpC;
       ewmaDistA = totalDistanceKm * lambdaA + (1 - lambdaA) * ewmaDistA;
       ewmaDistC = totalDistanceKm * lambdaC + (1 - lambdaC) * ewmaDistC;
     }
 
     const acwrSrpeEwma = ewmaSrpeC > 0 ? round2(ewmaSrpeA / ewmaSrpeC) : null;
-    const acwrTrimpEwma = ewmaTrimpC > 0 ? round2(ewmaTrimpA / ewmaTrimpC) : null;
     const acwrDistEwma = ewmaDistC > 0 ? round2(ewmaDistA / ewmaDistC) : null;
 
     result.push({
       date,
       sessions: daySessions,
       totalSrpe,
-      totalTrimp,
       totalDurationMin,
       totalDistanceKm,
       avgRpe,
-      avgHr,
       acuteSrpeRa,
       chronicSrpeRa,
       acwrSrpeRa,
       acuteSrpeEwma: round1(ewmaSrpeA),
       chronicSrpeEwma: round1(ewmaSrpeC),
       acwrSrpeEwma,
-      acuteTrimpRa,
-      chronicTrimpRa,
-      acwrTrimpRa,
-      acuteTrimpEwma: round1(ewmaTrimpA),
-      chronicTrimpEwma: round1(ewmaTrimpC),
-      acwrTrimpEwma,
       acuteDistRa,
       chronicDistRa,
       acwrDistRa,
@@ -389,7 +336,6 @@ export function computeDailySeries(
       chronicDistEwma: round2(ewmaDistC),
       acwrDistEwma,
       sum7dSrpe: round1(sum7Srpe),
-      sum7dTrimp: round1(sum7Trimp),
       sum7dDistanceKm: round2(sum7Dist),
       sum7dDurationMin: round1(sum7Dur),
       historyDays,

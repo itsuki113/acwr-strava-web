@@ -5,19 +5,13 @@ import {
   CheckCircle2,
   Clock,
   Flame,
-  HeartPulse,
   Plus,
   Route,
   Save,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import type { AcwrMethod, HeartRateProfile, TrainingSession } from '../types';
-import {
-  calcBanisterTrimp,
-  estimateRpeFromHeartRate,
-} from '../lib/heartRate';
+import type { AcwrMethod, TrainingSession } from '../types';
 import {
   addDays,
   calcSessionSrpe,
@@ -33,7 +27,6 @@ import {
 
 interface InputViewProps {
   sessions: TrainingSession[];
-  hrProfile: HeartRateProfile;
   editingSession: TrainingSession | null;
   method: AcwrMethod;
   onSaveSession: (
@@ -62,7 +55,6 @@ const MEMO_PRESETS = [
 
 export function InputView({
   sessions,
-  hrProfile,
   editingSession,
   method,
   onSaveSession,
@@ -76,17 +68,11 @@ export function InputView({
   const [date, setDate] = useState<string>(editingSession?.date ?? today);
   const [time, setTime] = useState<string>(editingSession?.time ?? getCurrentTimeString());
   const [rpe, setRpe] = useState<number>(editingSession?.rpe ?? 5);
-  const [rpeSource, setRpeSource] = useState<'manual' | 'hr_estimated'>(
-    editingSession?.rpeSource === 'hr_estimated' ? 'hr_estimated' : 'manual',
-  );
   const [durationMin, setDurationMin] = useState<string>(
     editingSession ? String(editingSession.durationMin) : '45',
   );
   const [distanceKm, setDistanceKm] = useState<string>(
     editingSession ? String(editingSession.distanceKm) : '8',
-  );
-  const [avgHr, setAvgHr] = useState<string>(
-    editingSession?.avgHr ? String(editingSession.avgHr) : '',
   );
   const [memo, setMemo] = useState<string>(editingSession?.memo ?? '');
   const [postSubmitMode, setPostSubmitMode] = useState<PostSubmitDateMode>('stay');
@@ -100,10 +86,8 @@ export function InputView({
       setDate(editingSession.date);
       setTime(editingSession.time);
       setRpe(editingSession.rpe);
-      setRpeSource(editingSession.rpeSource === 'hr_estimated' ? 'hr_estimated' : 'manual');
       setDurationMin(String(editingSession.durationMin));
       setDistanceKm(String(editingSession.distanceKm));
-      setAvgHr(editingSession.avgHr ? String(editingSession.avgHr) : '');
       setMemo(editingSession.memo ?? '');
       setError(null);
     }
@@ -111,28 +95,15 @@ export function InputView({
 
   const parsedDuration = Number(durationMin);
   const parsedDistance = Number(distanceKm);
-  const parsedAvgHr = avgHr.trim() !== '' ? Number(avgHr) : NaN;
-  const validAvgHr =
-    Number.isFinite(parsedAvgHr) && parsedAvgHr >= 30 && parsedAvgHr <= 230
-      ? Math.round(parsedAvgHr)
-      : undefined;
-
   const previewSrpe =
     Number.isFinite(parsedDuration) && parsedDuration >= 0
       ? calcSessionSrpe(rpe, parsedDuration)
       : 0;
-  const previewTrimp =
-    validAvgHr && Number.isFinite(parsedDuration) && parsedDuration > 0
-      ? calcBanisterTrimp(parsedDuration, validAvgHr, hrProfile)
-      : 0;
-  const hrEstimate = validAvgHr
-    ? estimateRpeFromHeartRate({ avgHr: validAvgHr }, hrProfile)
-    : null;
   const rpeInfo = getRpeInfo(rpe);
 
   const simulation = useMemo(() => {
     if (!date || !Number.isFinite(parsedDuration) || parsedDuration < 0) return null;
-    const beforeSeries = computeDailySeries(sessions, date, today, hrProfile);
+    const beforeSeries = computeDailySeries(sessions, date);
     const beforeDay = beforeSeries.find((d) => d.date === date);
     const beforeAcwr = getAcwrValue(beforeDay, method, 'srpe');
 
@@ -143,8 +114,6 @@ export function InputView({
       rpe,
       durationMin: parsedDuration,
       distanceKm: Number.isFinite(parsedDistance) && parsedDistance >= 0 ? parsedDistance : 0,
-      avgHr: validAvgHr,
-      rpeSource,
       memo: memo.trim() || undefined,
       createdAt: new Date().toISOString(),
     };
@@ -153,7 +122,7 @@ export function InputView({
       ? sessions.map((s) => (s.id === editingSession.id ? draftSession : s))
       : [...sessions, draftSession];
 
-    const afterSeries = computeDailySeries(nextSessions, date, today, hrProfile);
+    const afterSeries = computeDailySeries(nextSessions, date);
     const afterDay = afterSeries.find((d) => d.date === date);
     const afterAcwr = getAcwrValue(afterDay, method, 'srpe');
 
@@ -163,22 +132,7 @@ export function InputView({
       afterDaySrpe: afterDay?.totalSrpe ?? previewSrpe,
       historyDays: afterDay?.historyDays ?? 1,
     };
-  }, [
-    sessions,
-    editingSession,
-    date,
-    time,
-    rpe,
-    rpeSource,
-    parsedDuration,
-    parsedDistance,
-    validAvgHr,
-    memo,
-    method,
-    previewSrpe,
-    today,
-    hrProfile,
-  ]);
+  }, [sessions, editingSession, date, time, rpe, parsedDuration, parsedDistance, memo, method, previewSrpe]);
 
   const recentSessions = useMemo(() => {
     return [...sessions]
@@ -189,12 +143,6 @@ export function InputView({
       )
       .slice(0, 8);
   }, [sessions]);
-
-  const handleApplyHrEstimate = () => {
-    if (!hrEstimate) return;
-    setRpe(hrEstimate.rpe);
-    setRpeSource('hr_estimated');
-  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -216,10 +164,6 @@ export function InputView({
       setError('距離(km)は 0 以上の数値で入力してください。');
       return;
     }
-    if (avgHr.trim() !== '' && validAvgHr === undefined) {
-      setError('平均心拍数は 30〜230 bpm の数値で入力してください。');
-      return;
-    }
 
     const savedDate = date;
     const savedSrpe = calcSessionSrpe(rpe, parsedDuration);
@@ -231,11 +175,6 @@ export function InputView({
         rpe,
         durationMin: parsedDuration,
         distanceKm: parsedDistance,
-        avgHr: validAvgHr,
-        rpeSource,
-        source: editingSession?.source ?? 'manual',
-        externalId: editingSession?.externalId,
-        hrZoneMinutes: editingSession?.hrZoneMinutes,
         memo: memo.trim() || undefined,
       },
       editingSession?.id,
@@ -250,8 +189,6 @@ export function InputView({
         setDate(addDays(date, 1));
       }
       setMemo('');
-      setAvgHr('');
-      setRpeSource('manual');
     }
   };
 
@@ -259,7 +196,6 @@ export function InputView({
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Main Form */}
       <form
         onSubmit={handleSubmit}
         className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 lg:col-span-7"
@@ -270,7 +206,7 @@ export function InputView({
               {editingSession ? 'トレーニング記録を編集' : 'トレーニングを記録する'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              過去の日時に遡って入力できます。平均心拍数からRPEを自動推定することも可能です。
+              過去の日時に遡って入力できます。1日に複数回（朝練・本練など）の登録も可能です。
             </p>
           </div>
           {editingSession && (
@@ -370,59 +306,6 @@ export function InputView({
           </div>
         </div>
 
-        {/* Optional Avg HR + Auto RPE Estimate */}
-        <div className="mt-6 rounded-xl border border-rose-200/70 bg-rose-50/40 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="avghr-input"
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-800"
-            >
-              <HeartPulse className="h-4 w-4 text-rose-500" />
-              平均心拍数（任意 — RPE自動推定 &amp; TRIMP算出）
-            </label>
-            {hrEstimate && (
-              <button
-                type="button"
-                onClick={handleApplyHrEstimate}
-                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
-              >
-                <Sparkles className="h-3 w-3" />
-                心拍から推定RPE ({hrEstimate.rpe}) を適用
-              </button>
-            )}
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <div className="relative w-40">
-              <input
-                id="avghr-input"
-                type="number"
-                min={30}
-                max={230}
-                placeholder="例: 158"
-                value={avgHr}
-                onChange={(e) => setAvgHr(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white py-2 pr-12 pl-3 font-mono-num text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
-              />
-              <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
-                bpm
-              </span>
-            </div>
-            {hrEstimate ? (
-              <span className="text-[11px] text-slate-600">
-                %HRR: <strong className="font-mono-num">{hrEstimate.hrrPercent}%</strong> → 推定RPE{' '}
-                <strong className="font-mono-num text-rose-700">{hrEstimate.rpe}</strong>
-                {previewTrimp > 0 && (
-                  <> / Banister TRIMP: <strong className="font-mono-num text-rose-700">{previewTrimp}</strong></>
-                )}
-              </span>
-            ) : (
-              <span className="text-[11px] text-slate-500">
-                心拍数を入力するとRPEの目安とTRIMPを自動計算します
-              </span>
-            )}
-          </div>
-        </div>
-
         {/* RPE Selector */}
         <div className="mt-6 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -430,18 +313,11 @@ export function InputView({
               <Flame className="h-4 w-4 text-orange-500" />
               強度 (RPE: 0〜10)
             </label>
-            <div className="flex items-center gap-1.5">
-              {rpeSource === 'hr_estimated' && (
-                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
-                  心拍推定
-                </span>
-              )}
-              <span
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${rpeInfo.badgeClass}`}
-              >
-                RPE {rpe} — {rpeInfo.shortLabel}
-              </span>
-            </div>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${rpeInfo.badgeClass}`}
+            >
+              RPE {rpe} — {rpeInfo.shortLabel}
+            </span>
           </div>
 
           <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-11">
@@ -451,10 +327,7 @@ export function InputView({
                 <button
                   key={level.value}
                   type="button"
-                  onClick={() => {
-                    setRpe(level.value);
-                    setRpeSource('manual');
-                  }}
+                  onClick={() => setRpe(level.value)}
                   className={`flex flex-col items-center justify-center rounded-xl border py-2 text-sm font-bold transition ${
                     active
                       ? 'border-slate-900 bg-slate-900 text-white shadow-xs ring-2 ring-slate-900/15'
@@ -476,10 +349,7 @@ export function InputView({
               max={10}
               step={0.5}
               value={rpe}
-              onChange={(e) => {
-                setRpe(Number(e.target.value));
-                setRpeSource('manual');
-              }}
+              onChange={(e) => setRpe(Number(e.target.value))}
               className="h-2 flex-1 cursor-pointer accent-slate-900"
             />
             <span className="w-10 text-right font-mono-num text-sm font-bold text-slate-900">
@@ -597,7 +467,7 @@ export function InputView({
           </div>
         </div>
 
-        {/* Backfill convenience option */}
+        {/* Backfill option */}
         {!editingSession && (
           <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
             <div className="text-xs font-semibold text-slate-700">
@@ -626,7 +496,6 @@ export function InputView({
           </div>
         )}
 
-        {/* Submit */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-2">
           <button
             type="button"
@@ -655,7 +524,7 @@ export function InputView({
         </div>
       </form>
 
-      {/* Live Preview & Recent Entries Sidebar */}
+      {/* Live Preview & Recent Entries */}
       <div className="space-y-6 lg:col-span-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
@@ -678,9 +547,6 @@ export function InputView({
             <div className="mt-2 font-mono-num text-xs text-slate-400">
               {rpe} (RPE) × {Number.isFinite(parsedDuration) ? parsedDuration : 0} 分 ={' '}
               {previewSrpe} AU
-              {previewTrimp > 0 && (
-                <span className="ml-2 text-rose-300">| TRIMP {previewTrimp}</span>
-              )}
             </div>
           </div>
 
@@ -735,7 +601,6 @@ export function InputView({
           )}
         </div>
 
-        {/* Recent Entries Quick List */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900">最近の登録履歴</h3>
@@ -764,11 +629,6 @@ export function InputView({
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono-num font-semibold text-slate-700">
                           RPE {s.rpe}
                         </span>
-                        {s.avgHr && (
-                          <span className="font-mono-num text-[11px] text-rose-600">
-                            {s.avgHr}bpm
-                          </span>
-                        )}
                       </div>
                       <div className="mt-0.5 truncate text-slate-500">
                         {s.durationMin}分 / {s.distanceKm}km /{' '}

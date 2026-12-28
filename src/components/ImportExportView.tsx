@@ -10,7 +10,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { DailyMetrics, HeartRateProfile, ParsedImportRow, TrainingSession } from '../types';
+import type { DailyMetrics, ParsedImportRow, TrainingSession } from '../types';
 import {
   decodeFileBuffer,
   downloadBackupJson,
@@ -24,7 +24,6 @@ import { calcSessionSrpe } from '../lib/metrics';
 interface ImportExportViewProps {
   sessions: TrainingSession[];
   series: DailyMetrics[];
-  hrProfile: HeartRateProfile;
   onImportSessions: (
     rows: Array<Omit<TrainingSession, 'id' | 'createdAt'>>,
     mode: 'append' | 'replace',
@@ -37,7 +36,6 @@ interface ImportExportViewProps {
 export function ImportExportView({
   sessions,
   series,
-  hrProfile,
   onImportSessions,
   onLoadSampleData,
   onClearAllData,
@@ -64,7 +62,7 @@ export function ImportExportView({
     setFileName(file.name);
     const buffer = await file.arrayBuffer();
     const text = decodeFileBuffer(buffer);
-    const parsed = parseImportText(text, file.name, sessions, hrProfile);
+    const parsed = parseImportText(text, file.name, sessions);
     setParsedRows(parsed);
   };
 
@@ -104,7 +102,6 @@ export function ImportExportView({
 
   return (
     <div className="space-y-6">
-      {/* File Upload Section */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
           <div>
@@ -126,7 +123,6 @@ export function ImportExportView({
           </button>
         </div>
 
-        {/* Supported format helper */}
         <div className="mt-4 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
           <div className="font-semibold text-slate-800">対応CSVフォーマット例：</div>
           <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
@@ -139,7 +135,6 @@ export function ImportExportView({
           </p>
         </div>
 
-        {/* Drag & Drop Zone */}
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -188,7 +183,6 @@ export function ImportExportView({
           </div>
         )}
 
-        {/* Import Preview */}
         {parsedRows.length > 0 && (
           <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -318,7 +312,6 @@ export function ImportExportView({
         )}
       </section>
 
-      {/* Export & Backup Section */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <h3 className="text-base font-bold text-slate-900">データ出力・バックアップ</h3>
@@ -389,7 +382,6 @@ export function ImportExportView({
           </div>
         </section>
 
-        {/* Sample Data & Reset */}
         <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div>
             <h3 className="text-base font-bold text-slate-900">テストデータ・初期化</h3>
